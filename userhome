@@ -1,0 +1,88 @@
+#!/bin/bash
+
+# Display command usage
+usage() {
+    echo "Usage: userhome [-f file] [username]"
+    echo ""
+    echo "Options:"
+    echo "  -f file    Use the specified file instead of /etc/passwd"
+    echo "  --help     Display this help message"
+    echo "  --usage    Display this help message"
+    echo ""
+    echo "If username is omitted, the current user is used."
+    echo ""
+    echo "Exit codes:"
+    echo "  0 - Success"
+    echo "  1 - User not found"
+    echo "  2 - File not found or inaccessible"
+    echo "  3 - Invalid command syntax"
+}
+
+# Default values
+file="/etc/passwd"
+username=$(id -un)
+
+# Help options
+if [[ $# -eq 1 && ( "$1" == "--help" || "$1" == "--usage" ) ]]; then
+    usage
+    exit 0
+fi
+
+# Parse the -f option
+if [[ "$1" == "-f" ]]; then
+    if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+        usage >&2
+        exit 3
+    fi
+
+    file="$2"
+    shift 2
+fi
+
+# Check the number of arguments
+if [[ $# -gt 1 ]]; then
+    usage >&2
+    exit 3
+fi
+
+# Get the username
+if [[ $# -eq 1 ]]; then
+    if [[ "$1" == -* || -z "$1" ]]; then
+        usage >&2
+        exit 3
+    fi
+
+    username="$1"
+fi
+
+# Check the file
+if [[ ! -f "$file" || ! -r "$file" ]]; then
+    echo "Error: file '$file' not found or inaccessible" >&2
+    exit 2
+fi
+
+# Escape special regular expression characters
+pattern=$(printf '%s' "$username" | sed 's/[][\\.^$*+?(){}|]/\\&/g')
+
+# Search for the user
+if [[ "$username" == *:* || "$username" == *$'\n'* ]]; then
+    echo "Error: user '$username' not found" >&2
+    exit 1
+fi
+
+line=$(grep -E -m 1 -- "^${pattern}:" "$file")
+status=$?
+
+# Check the search result
+if [[ $status -eq 1 ]]; then
+    echo "Error: user '$username' not found" >&2
+    exit 1
+elif [[ $status -ne 0 ]]; then
+    echo "Error: cannot read file '$file'" >&2
+    exit 2
+fi
+
+# Extract the home directory
+printf '%s\n' "$line" | cut -d ':' -f 6
+
+exit 0

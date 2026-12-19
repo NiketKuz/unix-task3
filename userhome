@@ -86,3 +86,5 @@ fi
 printf '%s\n' "$line" | cut -d ':' -f 6
 
 exit 0
+
+echo "123"
